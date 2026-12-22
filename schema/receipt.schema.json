@@ -1,0 +1,420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nodereceipt.com/schema/receipt.schema.json",
+  "title": "NodeReceipt receipt.json (schema_version 1.0.0)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "receipt_id",
+    "created_at_utc",
+    "device",
+    "evidence",
+    "evidence_manifest",
+    "evidence_manifest_sha256",
+    "human_receipt",
+    "seal",
+    "optional_proofs",
+    "caveats"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "receipt_id": {
+      "type": "string"
+    },
+    "created_at_utc": {
+      "type": "string",
+      "pattern": "Z$"
+    },
+    "device": {
+      "type": "object",
+      "required": [
+        "key_storage",
+        "public_key_spki_base64",
+        "public_key_fingerprint_sha256",
+        "app_attest_status"
+      ],
+      "properties": {
+        "key_storage": {
+          "enum": [
+            "secure_enclave",
+            "software_key_test_only"
+          ]
+        },
+        "public_key_spki_base64": {
+          "type": "string"
+        },
+        "public_key_fingerprint_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "app_attest_status": {
+          "enum": [
+            "not_provided",
+            "material_collected_not_server_verified",
+            "server_verified"
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/evidenceItem"
+      }
+    },
+    "evidence_manifest": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "evidence_id",
+              "type",
+              "source",
+              "verification_status",
+              "file_sha256",
+              "attestation_payload_sha256"
+            ],
+            "properties": {
+              "evidence_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "verification_status": {
+                "type": "string"
+              },
+              "file_sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "attestation_payload_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "human_receipt": {
+      "$ref": "#/$defs/humanReceipt"
+    },
+    "seal": {
+      "type": "object",
+      "required": [
+        "sealed_at_utc",
+        "signature"
+      ],
+      "properties": {
+        "sealed_at_utc": {
+          "type": "string",
+          "pattern": "Z$"
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
+        }
+      }
+    },
+    "optional_proofs": {
+      "type": "object",
+      "required": [
+        "c2pa",
+        "rfc3161_timestamp",
+        "app_attest"
+      ]
+    },
+    "caveats": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "task": {
+      "$ref": "#/$defs/taskBinding"
+    }
+  },
+  "$defs": {
+    "signature": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "curve",
+        "hash",
+        "encoding",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ES256"
+        },
+        "curve": {
+          "const": "P-256"
+        },
+        "hash": {
+          "const": "SHA-256"
+        },
+        "encoding": {
+          "const": "base64-raw-r||s"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "evidenceFile": {
+      "type": "object",
+      "required": [
+        "path",
+        "mime",
+        "size_bytes",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "mime": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "evidenceItem": {
+      "type": "object",
+      "required": [
+        "evidence_id",
+        "type",
+        "source",
+        "verification_status",
+        "captured_at_utc",
+        "file",
+        "sensors",
+        "details",
+        "attestation"
+      ],
+      "properties": {
+        "evidence_id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "photo",
+            "video",
+            "audio",
+            "document",
+            "payment_record",
+            "note"
+          ]
+        },
+        "source": {
+          "enum": [
+            "captured_in_app",
+            "imported",
+            "manual_entry",
+            "manual_entry_with_attachment"
+          ]
+        },
+        "verification_status": {
+          "enum": [
+            "device_signed",
+            "hash_only",
+            "self_asserted",
+            "externally_verified"
+          ]
+        },
+        "captured_at_utc": {
+          "type": "string",
+          "pattern": "Z$"
+        },
+        "monotonic_ms": {
+          "type": "integer"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/evidenceFile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sensors": {
+          "type": "object"
+        },
+        "details": {
+          "type": "object"
+        },
+        "attestation": {
+          "type": "object",
+          "required": [
+            "payload_sha256",
+            "signature"
+          ],
+          "properties": {
+            "payload_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "signature": {
+              "$ref": "#/$defs/signature"
+            }
+          }
+        }
+      }
+    },
+    "taskBinding": {
+      "type": "object",
+      "required": [
+        "task_id",
+        "checklist_reconciliation"
+      ],
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "issued_by": {
+          "type": "string"
+        },
+        "checklist_reconciliation": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "checklist_id",
+              "item",
+              "status",
+              "evidence_ids"
+            ],
+            "properties": {
+              "checklist_id": {
+                "type": "string"
+              },
+              "item": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "done",
+                  "not_done"
+                ]
+              },
+              "evidence_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "humanReceipt": {
+      "type": "object",
+      "required": [
+        "matter",
+        "checked",
+        "not_checked",
+        "conclusion",
+        "basis",
+        "responsible_person",
+        "date",
+        "evidence_manifest_sha256"
+      ],
+      "properties": {
+        "matter": {
+          "type": "string"
+        },
+        "checked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "not_checked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "conclusion": {
+          "type": "object",
+          "required": [
+            "status",
+            "text"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "pending_principal",
+                "confirmed",
+                "rejected",
+                "inconclusive"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        "basis": {},
+        "responsible_person": {
+          "type": "object",
+          "required": [
+            "display_name",
+            "identity_status"
+          ],
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "identity_status": {
+              "const": "self_asserted_not_verified"
+            }
+          }
+        },
+        "date": {
+          "type": "string"
+        },
+        "evidence_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "task": {
+          "$ref": "#/$defs/taskBinding"
+        }
+      }
+    }
+  }
+}

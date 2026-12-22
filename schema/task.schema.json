@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nodereceipt.com/schema/task.schema.json",
+  "title": "NodeReceipt task.json (schema_version 0.1.0)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "task_id",
+    "matter",
+    "checklist"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "issued_by": {
+      "type": "string"
+    },
+    "matter": {
+      "type": "string"
+    },
+    "checklist": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "item"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "boundaries": {
+      "type": "object",
+      "properties": {
+        "authority": {
+          "type": "string"
+        },
+        "not_checked_expected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "deadline_utc": {
+      "type": "string",
+      "pattern": "Z$"
+    },
+    "fee": {
+      "type": "object",
+      "description": "Display-only; the app never handles funds."
+    },
+    "delivery": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "nodereceipt_bundle_zip"
+        },
+        "required_app": {
+          "type": "string"
+        },
+        "install_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "install_note": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "description": "No target-coordinate field in v1; GPS is device-reported and verifiers must not FAIL on deviation from a target."
+}

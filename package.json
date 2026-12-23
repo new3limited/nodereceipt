@@ -1,0 +1,34 @@
+{
+  "name": "nodereceipt-mcp",
+  "version": "0.1.0",
+  "description": "Verify human field-evidence receipts for AI Agents: dispatch tasks, verify bundles offline.",
+  "type": "module",
+  "bin": {
+    "nodereceipt-mcp": "mcp/server.mjs"
+  },
+  "files": [
+    "mcp/",
+    "tools/verify.mjs",
+    "schema/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "field-evidence",
+    "on-site-verification",
+    "receipt-verification",
+    "human-oracle"
+  ],
+  "homepage": "https://nodereceipt.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/new3limited/nodereceipt.git"
+  },
+  "author": "New 3 Limited",
+  "mcpName": "io.github.new3limited/nodereceipt"
+}

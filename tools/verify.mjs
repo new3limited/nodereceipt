@@ -20,7 +20,7 @@ export const canonicalBytes = (domain, payload) =>
   Buffer.from(JSON.stringify(canonicalize({ domain, payload })), 'utf8');
 export const sha256hex = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
-function readZip(buf) {
+export function readZip(buf) {
   // Minimal central-directory ZIP reader (stored + deflate), path-traversal safe.
   const files = {};
   let eocd = -1;
@@ -138,6 +138,21 @@ export function verifyBundle(receipt, fileProvider, task = null) {
               NOT_PROVIDED: checks.filter(c => c.status === 'NOT_PROVIDED').length } };
 }
 
+// Load a bundle from raw bytes: ZIP evidence bundle or bare receipt.json.
+// Returns { receipt, provider } where provider(path) -> Buffer | null.
+export function loadBundle(buf, filename = '') {
+  const isZip = filename.endsWith('.zip') || (buf.length > 3 && buf[0] === 0x50 && buf[1] === 0x4b);
+  if (isZip) {
+    const files = readZip(buf);
+    const key = Object.keys(files).find((k) => k === 'receipt.json' || k.endsWith('/receipt.json'));
+    if (!key) throw new Error('receipt.json not found in ZIP');
+    const prefix = key.slice(0, key.length - 'receipt.json'.length);
+    return { receipt: JSON.parse(files[key].toString('utf8')),
+             provider: (p) => files[prefix + p] ?? files[p] ?? null };
+  }
+  return { receipt: JSON.parse(buf.toString('utf8')), provider: () => null };
+}
+
 import { pathToFileURL } from 'node:url';
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
@@ -146,18 +161,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!input) { console.error('usage: node verify.mjs <bundle.zip|receipt.json> [--task task.json]'); process.exit(2); }
   try {
     const buf = fs.readFileSync(input);
-    let receipt, provider;
-    if (input.endsWith('.zip')) {
-      const files = readZip(buf);
-      const key = Object.keys(files).find((k) => k === 'receipt.json' || k.endsWith('/receipt.json'));
-      if (!key) throw new Error('receipt.json not found in ZIP');
-      const prefix = key.slice(0, key.length - 'receipt.json'.length);
-      receipt = JSON.parse(files[key].toString('utf8'));
-      provider = (p) => files[prefix + p] ?? files[p] ?? null;
-    } else {
-      receipt = JSON.parse(buf.toString('utf8'));
-      provider = () => null;
-    }
+    const { receipt, provider } = loadBundle(buf, input);
     const task = taskIdx >= 0 ? JSON.parse(fs.readFileSync(args[taskIdx + 1], 'utf8')) : null;
     const report = verifyBundle(receipt, provider, task);
     for (const c of report.checks) console.log(`${c.status.padEnd(12)} ${c.name}${c.detail ? ' — ' + c.detail : ''}`);

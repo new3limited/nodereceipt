@@ -41,12 +41,31 @@ processor. Machine-readable entry points:
 [agent.json](https://nodereceipt.com/agent.json) ·
 [llms-full.txt](https://nodereceipt.com/llms-full.txt)
 
+## MCP server
+
+A zero-dependency stdio MCP server wraps the verifier as intent-level tools
+for Agents: `verify_receipt` (item-by-item PASS/FAIL/NOT_PROVIDED with a
+next-step hint), `create_task` (build and validate a dispatch task.json),
+`inspect_boundary` (what verification proves and does not prove).
+Protocol: MCP 2026-07-28 (stateless) with legacy initialize compatibility.
+
+npm package `nodereceipt-mcp` is prepared but **not yet published**; once
+published it runs with:
+
+```bash
+npx -y nodereceipt-mcp
+```
+
+Until then, run it from a clone: `node mcp/server.mjs`.
+
 ## Repository contents
 
 - `schema/receipt.schema.json`, `schema/task.schema.json` — JSON Schemas
 - `docs/signature-format.md` — canonical JSON, domains, ES256 encoding,
   manifest binding, GPS/LiDAR rules, verification rules
 - `tools/verify.mjs` — zero-dependency Node reference verifier
+- `mcp/server.mjs` — zero-dependency stdio MCP server (see above)
+- `package.json`, `server.json` — npm / MCP Registry packaging (not yet published)
 - `samples/sample-task.json` — sample dispatch task
 - Sample bundles (synthetic evidence, software test key clearly labelled;
   real exports use a Secure Enclave key), hosted on the website:

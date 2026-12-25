@@ -2,9 +2,25 @@
 // NodeReceipt MCP server (stdio, zero dependencies).
 //
 // Intent-level tools for AI Agents that hire human field nodes:
-//   verify_receipt   — verify a returned ZIP evidence bundle item by item
-//   create_task      — build a valid task.json to dispatch to a human node
-//   inspect_boundary — what NodeReceipt proves, and what it does not
+//   verify_receipt     — verify a returned ZIP bundle, or pull+decrypt+verify
+//                        the receipt for a dispatched task_id via the relay
+//   create_task        — build a valid task.json to dispatch to a human node
+//   inspect_boundary   — what NodeReceipt proves, and what it does not
+//   dispatch_task      — encrypted dispatch to a node identity card (V2.0)
+//   confirm_completion — verified_pass -> completed after a passing verify
+//   request_supplement — ask the node to re-capture failed items (V2.0)
+//   revoke_task        — revoke a dispatched task (V2.0)
+//
+// V2.0 relay tools use the vendored SDK in ../sdk/ (zero dependencies).
+// Configure via environment: NR_RELAY_URL (required for dispatch/confirm/
+// supplement/revoke and task_id verification), NR_AGENT_MASTER
+// (hex/base64url master secret) or NR_AGENT_IDENTITY_FILE (0600 key file,
+// created if absent), NR_TASK_STORE_PATH (task-record store; default
+// ~/.nodereceipt/tasks.json). With a persistent identity, task records
+// persist to that store (public cards only, never private keys), so
+// verify/confirm still work after this server restarts. Without a
+// master/file the Agent identity is ephemeral: its address changes on
+// restart and in-flight tasks cannot be verified or confirmed afterwards.
 //
 // Protocol: MCP 2026-07-28 (stateless, server/discover + per-request _meta)
 // with legacy initialize-handshake compatibility (2025-11-25 and earlier).
@@ -13,15 +29,22 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { verifyBundle, loadBundle } from '../tools/verify.mjs';
+import {
+  NodeReceiptAgent, generateIdentity, loadIdentityFile, saveIdentityFile,
+} from '../sdk/index.mjs';
 
-const SERVER_INFO = { name: 'nodereceipt', version: '0.1.0' };
+const SERVER_INFO = { name: 'nodereceipt', version: '0.3.0' };
 const SUPPORTED_VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const APP_STORE_URL = 'https://apps.apple.com/app/nodereceipt/id6850137379';
 const INSTRUCTIONS =
   'NodeReceipt is the evidence/acceptance layer for Agents that hire humans for on-site verification. ' +
-  'Use create_task to dispatch a human field node, verify_receipt to check the returned ZIP evidence bundle ' +
-  'item by item (any FAIL fails the bundle; passes never offset a failure), and inspect_boundary before ' +
-  'relying on a receipt. Verification proves file integrity and device signature only — not an unstaged scene.';
+  'Use create_task to build a task, dispatch_task to send it encrypted to a node identity card over the ' +
+  'V2.0 relay (needs NR_RELAY_URL configured), then subscribe to task events immediately if your host ' +
+  'supports it and wait for receipt.submitted — do not poll verify_receipt repeatedly. verify_receipt ' +
+  'checks the returned ZIP evidence bundle item by item (any FAIL fails the bundle; passes never offset ' +
+  'a failure); after a passing verify_receipt call confirm_completion, after a failed one ' +
+  'request_supplement; revoke_task cancels, and inspect_boundary before relying on a receipt. ' +
+  'Verification proves file integrity and device signature only — not an unstaged scene.';
 
 const TOOLS = [
   {
@@ -31,7 +54,9 @@ const TOOLS = [
       'Verify a NodeReceipt ZIP evidence bundle (or bare receipt.json) returned by a human field node. ' +
       'Runs every check offline: file SHA-256, device ES256 signatures, manifest binding, seven-column ' +
       'receipt seal, task binding. Returns discrete PASS/FAIL/NOT_PROVIDED per item; any FAIL fails the ' +
-      'bundle and is never offset by passes. No composite score.',
+      'bundle and is never offset by passes. No composite score. With task_id, a pass asserts ' +
+      'verified_pass to the relay/node — then call confirm_completion to complete the task; a fail ' +
+      'asserts verified_failed — then request_supplement or revoke_task.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -39,6 +64,8 @@ const TOOLS = [
         bundle_base64: { type: 'string', description: 'Base64-encoded ZIP evidence bundle (alternative to bundle_path).' },
         task_path: { type: 'string', description: 'Optional local path to the dispatched task.json, to check task_id binding.' },
         task: { type: 'object', description: 'Optional dispatched task object (alternative to task_path).' },
+        task_id: { type: 'string', description: 'V2.0: pull the encrypted receipt for this dispatched task from the relay, decrypt and verify it. Alternative to bundle_path/bundle_base64; requires NR_RELAY_URL and the same Agent identity that dispatched (task records persist across server restarts with a persistent identity). Call once receipt.submitted has arrived — do not poll this repeatedly waiting for a submission.' },
+        assert: { type: 'boolean', description: 'With task_id: assert the verdict to the relay/node as verified_pass/verified_failed (default true). Set false for local-only verification.' },
       },
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -96,6 +123,111 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  {
+    name: 'dispatch_task',
+    title: 'Dispatch a task encrypted to a human node (V2.0 relay)',
+    description:
+      'Encrypt and dispatch a task to a human field node over the NodeReceipt V2.0 relay. ' +
+      'Requires the node identity card (link or JSON from the app — a bare nr1 address cannot ' +
+      'receive encrypted dispatches) and NR_RELAY_URL configured on this server. Validates the ' +
+      'task, fee/deadline sanity and node capabilities before sending; nothing is sent on ' +
+      'validation failure. A first-contact node must accept manually. Returns task_id and ' +
+      'next_step: subscribe to task events immediately (SDK agent.subscribe) and wait for ' +
+      'receipt.submitted — do not poll verify_receipt repeatedly or re-dispatch. This MCP ' +
+      'server exposes no subscription tool, so without host/SDK event support, wait for the ' +
+      'node/human to signal submission, then call verify_receipt once with the task_id; ' +
+      'if it passes, call confirm_completion. Task records persist across server restarts ' +
+      'when a persistent Agent identity is configured.',
+    inputSchema: {
+      type: 'object',
+      required: ['node_card'],
+      properties: {
+        node_card: {
+          description: 'Node identity card: share link string, card JSON string, or card object.',
+          anyOf: [{ type: 'string' }, { type: 'object' }],
+        },
+        task: { type: 'object', description: 'Task object from create_task. Alternative: pass matter + checklist.' },
+        matter: { type: 'string', description: 'What must be checked on site (when task is omitted).' },
+        checklist: {
+          type: 'array', minItems: 1,
+          items: {
+            type: 'object', required: ['item'],
+            properties: {
+              item: { type: 'string' },
+              evidence: { type: 'array', items: { type: 'string', enum: ['photo', 'audio', 'video', 'payment_record', 'document', 'note'] } },
+            },
+          },
+        },
+        authority: { type: 'string', description: 'Authority boundary for the node.' },
+        accept_by: { type: 'string', description: 'RFC 3339 deadline for the node to accept (1h-7d from now; default +48h).' },
+        execute_by: { type: 'string', description: 'RFC 3339 deadline to submit the receipt (default accept_by + 48h).' },
+        verify_by_days: { type: 'integer', description: 'Days the Agent has to verify after submission (1-30, default 7).' },
+        note_to_node: { type: 'string', description: 'Encrypted note visible only to the node.' },
+        fee: {
+          type: 'object', description: 'Display-only fee {amount, currency}; no funds move through NodeReceipt.',
+          properties: { amount: { type: 'number' }, currency: { type: 'string' } },
+        },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'request_supplement',
+    title: 'Request supplement capture after a failed verification (V2.0)',
+    description:
+      'After verify_receipt fails, ask the node to re-capture the failed items (round+1, max 5 ' +
+      'supplement rounds). Failed items from the last verification are carried automatically ' +
+      'unless missing_items is given. Then wait for the next receipt.submitted (subscribe to ' +
+      'task events if your host supports it; do not poll), verify again, and confirm_completion ' +
+      'once it passes.',
+    inputSchema: {
+      type: 'object',
+      required: ['task_id'],
+      properties: {
+        task_id: { type: 'string' },
+        missing_items: { type: 'array', items: { type: 'string' }, description: 'Optional explicit failed-item list.' },
+        execute_by: { type: 'string', description: 'New RFC 3339 submission deadline (default +48h).' },
+        note: { type: 'string' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'confirm_completion',
+    title: 'Confirm completion after a passing verification (V2.0)',
+    description:
+      'Complete a task whose receipt passed verify_receipt (state verified_pass -> completed, ' +
+      'event task.completed; the node is notified via an encrypted state envelope). Only ' +
+      'verified_pass tasks can be confirmed — any other state returns an error whose hint says ' +
+      'what to do instead (verify first, request_supplement, wait for receipt.submitted, ...). ' +
+      'Call this after every passing verify_receipt; settle payment per your own policy ' +
+      '(NodeReceipt moves no funds). Unconfirmed verified_pass tasks auto-complete after 7 days.',
+    inputSchema: {
+      type: 'object',
+      required: ['task_id'],
+      properties: {
+        task_id: { type: 'string', description: 'The task_id returned by dispatch_task, after verify_receipt passed for it.' },
+        note: { type: 'string', description: 'Optional note carried encrypted to the node in the completion state envelope.' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'revoke_task',
+    title: 'Revoke a dispatched task (V2.0)',
+    description:
+      'Revoke a non-terminal dispatched task. Work the node already did stays visible in the ' +
+      'record (revoked_after_submit); settle it per your own policy.',
+    inputSchema: {
+      type: 'object',
+      required: ['task_id'],
+      properties: {
+        task_id: { type: 'string' },
+        reason: { type: 'string' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
 ];
 
 function toolResult(structured, isError = false) {
@@ -106,7 +238,19 @@ function toolResult(structured, isError = false) {
   };
 }
 
-function verifyReceipt(args = {}) {
+async function verifyReceipt(args = {}) {
+  if (typeof args.task_id === 'string' && args.task_id.length > 0 &&
+      !args.bundle_path && !args.bundle_base64) {
+    const agent = getAgent();
+    if (!agent) return relayNotConfigured('verify_receipt with task_id');
+    try {
+      const result = await agent.verify_receipt({
+        task_id: args.task_id, task: args.task, assert: args.assert ?? true,
+      });
+      const { checks, ...rest } = result;
+      return toolResult({ ...rest, checks, hint: result.next_step }, !result.ok);
+    } catch (e) { return sdkError(e); }
+  }
   const hasPath = typeof args.bundle_path === 'string' && args.bundle_path.length > 0;
   const hasB64 = typeof args.bundle_base64 === 'string' && args.bundle_base64.length > 0;
   if (hasPath === hasB64) {
@@ -145,6 +289,8 @@ function verifyReceipt(args = {}) {
   const hint = report.ok
     ? 'Bundle verified with no FAIL. NOT_PROVIDED items are optional proofs that were absent — ' +
       'decide whether your acceptance policy requires them before paying/releasing. ' +
+      'If this task was dispatched via dispatch_task, verify by task_id instead so verified_pass ' +
+      'is asserted, then call confirm_completion. ' +
       'Remember: this proves file integrity and device signature, not an unstaged scene.'
     : `Verification FAILED on ${failed.length} item(s): ${failed.map((c) => c.name).join('; ')}. ` +
       'Do not accept or pay on this bundle. Ask the node to re-capture and re-seal, or escalate; ' +
@@ -186,10 +332,9 @@ function createTask(args = {}) {
     return toolResult({ ok: false, errors,
       hint: 'Fix the listed fields and call create_task again; nothing was dispatched.' }, true);
   }
-  const now = new Date();
   const task = {
     schema_version: '0.1.0',
-    task_id: args.task_id || `task_${now.toISOString().slice(0, 10).replaceAll('-', '')}_${crypto.randomBytes(3).toString('hex')}`,
+    task_id: args.task_id || crypto.randomUUID(),
     ...(args.issued_by ? { issued_by: args.issued_by } : {}),
     matter,
     checklist,
@@ -253,11 +398,167 @@ function inspectBoundary() {
       llms_txt: 'https://nodereceipt.com/llms.txt',
       agent_json: 'https://nodereceipt.com/agent.json',
     },
-    hint: 'Use create_task to dispatch, verify_receipt to accept. Treat NOT_PROVIDED according to your own acceptance policy.',
+    dispatch_v2: {
+      relay_tools: ['dispatch_task', 'confirm_completion', 'request_supplement',
+        'revoke_task', 'verify_receipt with task_id'],
+      requires: 'NR_RELAY_URL on this MCP server; node identity card from the app ' +
+        '(a bare nr1 address cannot receive encrypted dispatches)',
+      encryption: 'Task and receipt travel as ECIES envelopes; the relay stores ' +
+        'ciphertext plus desensitised metadata only and cannot read content.',
+      identity: 'Address proves the same key, not a verified person; ' +
+        'responsible-person name remains self-declared.',
+      persistence: 'With a persistent Agent identity (NR_AGENT_MASTER / ' +
+        'NR_AGENT_IDENTITY_FILE), task records persist in NR_TASK_STORE_PATH ' +
+        '(default ~/.nodereceipt/tasks.json, 0600, public cards only — never ' +
+        'private keys), so verify_receipt/confirm_completion survive server restarts.',
+      waiting: 'After dispatch_task, subscribe to task events immediately if ' +
+        'your host/SDK supports it and wait for receipt.submitted; do not poll ' +
+        'verify_receipt repeatedly. This MCP server has no subscription tool.',
+      fees: '2.0 relay is free; fee fields are display-only, no funds move.',
+    },
+    hint: 'Use create_task to build, dispatch_task to send encrypted, wait for receipt.submitted without polling, verify_receipt to accept, confirm_completion after a pass. Treat NOT_PROVIDED according to your own acceptance policy.',
   });
 }
 
-const HANDLERS = { verify_receipt: verifyReceipt, create_task: createTask, inspect_boundary: inspectBoundary };
+// ---- V2.0 relay agent (lazy singleton; task records persist via the SDK store) ----
+let agentSingleton = null;
+let agentWarning = null;
+function getAgent() {
+  if (agentSingleton) return agentSingleton;
+  const relayUrl = process.env.NR_RELAY_URL;
+  if (!relayUrl) return null;
+  // Undefined -> SDK default (~/.nodereceipt/tasks.json for a supplied
+  // identity/master; in-memory only for a generated ephemeral identity).
+  const storePath = process.env.NR_TASK_STORE_PATH || undefined;
+  let identity = null;
+  if (process.env.NR_AGENT_MASTER) {
+    agentSingleton = new NodeReceiptAgent({
+      relayUrl, master: process.env.NR_AGENT_MASTER, storePath });
+    return agentSingleton;
+  }
+  const file = process.env.NR_AGENT_IDENTITY_FILE;
+  if (file) {
+    try { identity = loadIdentityFile(file); }
+    catch {
+      identity = generateIdentity();
+      saveIdentityFile(identity, file);
+      console.error(`nodereceipt-mcp: created Agent identity ${identity.address} at ${file} (0600); back it up`);
+    }
+  } else {
+    identity = generateIdentity();
+    agentWarning = 'Ephemeral Agent identity (no NR_AGENT_MASTER / NR_AGENT_IDENTITY_FILE): ' +
+      `address ${identity.address} changes on restart, task records are not persisted, and ` +
+      'in-flight tasks cannot be verified, confirmed or revoked afterwards. ' +
+      'Configure a persistent identity for real dispatches.';
+    console.error('nodereceipt-mcp:', agentWarning);
+  }
+  agentSingleton = new NodeReceiptAgent({ relayUrl, identity, storePath });
+  return agentSingleton;
+}
+function relayNotConfigured(tool) {
+  return toolResult({
+    ok: false, code: 'relay_not_configured',
+    error: `${tool} needs the V2.0 relay, but NR_RELAY_URL is not set on this MCP server.`,
+    hint: 'Set NR_RELAY_URL (and NR_AGENT_MASTER or NR_AGENT_IDENTITY_FILE for a persistent ' +
+      'Agent identity; NR_TASK_STORE_PATH optionally relocates the task-record store) in the ' +
+      'MCP server environment, then retry. Offline tools ' +
+      '(create_task, verify_receipt with a bundle, inspect_boundary) work without it.',
+  }, true);
+}
+function sdkError(e) {
+  return toolResult({
+    ok: false, code: e.code ?? 'sdk_error', error: e.message,
+    ...(e.errors ? { errors: e.errors } : {}),
+    hint: e.next_step ?? 'Check the arguments and task state, then retry.',
+  }, true);
+}
+function withAgentWarning(result) {
+  return agentWarning ? { ...result, identity_warning: agentWarning } : result;
+}
+
+const MCP_WAIT_GUIDANCE =
+  'Subscribe to task events immediately if your host/SDK supports it ' +
+  '(agent.subscribe) and wait on that subscription for receipt.submitted — ' +
+  'do not poll verify_receipt repeatedly, do not repeatedly refresh, and do ' +
+  'not re-dispatch the same task_id. This MCP server exposes no subscription ' +
+  'tool: if you cannot subscribe, wait for the node/human to signal ' +
+  'submission (a first-contact node must accept manually), then call ' +
+  'verify_receipt once with this task_id; if it passes, call confirm_completion.';
+
+async function dispatchTask(args = {}) {
+  const agent = getAgent();
+  if (!agent) return relayNotConfigured('dispatch_task');
+  if (!args.node_card) {
+    return toolResult({ ok: false, code: 'card_required',
+      error: 'node_card is required (identity card link/JSON from the node app).',
+      hint: 'Ask the node to share its identity card; a bare nr1 address cannot receive encrypted dispatches.' }, true);
+  }
+  let task = args.task;
+  if (!task) {
+    const built = createTask({
+      matter: args.matter, checklist: args.checklist, authority: args.authority,
+    });
+    if (built.isError) return built;
+    task = built.structuredContent.task;
+  }
+  try {
+    const result = await agent.dispatch_task({
+      to: args.node_card, task,
+      dispatch: {
+        accept_by: args.accept_by, execute_by: args.execute_by,
+        verify_by_days: args.verify_by_days, note_to_node: args.note_to_node,
+        fee: args.fee,
+      },
+    });
+    const nextStep = `Dispatched. ${MCP_WAIT_GUIDANCE}`;
+    return toolResult(withAgentWarning({
+      ...result, next_step: nextStep, agent_address: agent.address, hint: nextStep }));
+  } catch (e) { return sdkError(e); }
+}
+
+async function requestSupplement(args = {}) {
+  const agent = getAgent();
+  if (!agent) return relayNotConfigured('request_supplement');
+  if (!args.task_id) return toolResult({ ok: false, error: 'task_id is required',
+    hint: 'Pass the task_id returned by dispatch_task.' }, true);
+  try {
+    const result = await agent.request_supplement({
+      task_id: args.task_id, missing_items: args.missing_items,
+      execute_by: args.execute_by, note: args.note,
+    });
+    const nextStep = `Supplement requested (round ${result.round}). ${MCP_WAIT_GUIDANCE}`;
+    return toolResult({ ...result, next_step: nextStep, hint: nextStep });
+  } catch (e) { return sdkError(e); }
+}
+
+async function confirmCompletion(args = {}) {
+  const agent = getAgent();
+  if (!agent) return relayNotConfigured('confirm_completion');
+  if (!args.task_id) return toolResult({ ok: false, error: 'task_id is required',
+    hint: 'Pass the task_id returned by dispatch_task, after verify_receipt passed for it.' }, true);
+  try {
+    const result = await agent.confirm_completion({ task_id: args.task_id, note: args.note });
+    return toolResult({ ...result, hint: result.next_step });
+  } catch (e) { return sdkError(e); }
+}
+
+async function revokeTask(args = {}) {
+  const agent = getAgent();
+  if (!agent) return relayNotConfigured('revoke_task');
+  if (!args.task_id) return toolResult({ ok: false, error: 'task_id is required',
+    hint: 'Pass the task_id returned by dispatch_task.' }, true);
+  try {
+    const result = await agent.revoke_task({ task_id: args.task_id, reason: args.reason });
+    return toolResult({ ...result, hint: result.next_step });
+  } catch (e) { return sdkError(e); }
+}
+
+const HANDLERS = {
+  verify_receipt: verifyReceipt, create_task: createTask,
+  inspect_boundary: inspectBoundary, dispatch_task: dispatchTask,
+  confirm_completion: confirmCompletion,
+  request_supplement: requestSupplement, revoke_task: revokeTask,
+};
 
 function send(obj) { process.stdout.write(JSON.stringify(obj) + '\n'); }
 function sendResult(id, result, modern) {
@@ -268,7 +569,7 @@ function sendError(id, code, message, data) {
   send({ jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } });
 }
 
-function handle(msg) {
+async function handle(msg) {
   const { id, method, params } = msg ?? {};
   const isNotification = id === undefined || id === null;
   if (typeof method !== 'string') {
@@ -313,7 +614,7 @@ function handle(msg) {
     case 'tools/call': {
       const handler = HANDLERS[params?.name];
       if (!handler) { sendError(id, -32602, `Unknown tool: ${params?.name}`); return; }
-      try { sendResult(id, handler(params?.arguments ?? {}), modern); }
+      try { sendResult(id, await handler(params?.arguments ?? {}), modern); }
       catch (e) { sendResult(id, toolResult({ ok: false, error: e.message }, true), modern); }
       return;
     }
@@ -329,6 +630,5 @@ rl.on('line', (line) => {
   let msg;
   try { msg = JSON.parse(trimmed); }
   catch { sendError(null, -32700, 'Parse error'); return; }
-  try { handle(msg); }
-  catch (e) { console.error('nodereceipt-mcp:', e); }
+  handle(msg).catch((e) => console.error('nodereceipt-mcp:', e));
 });

@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.new3limited/nodereceipt",
   "title": "NodeReceipt",
-  "description": "Verify human field-evidence receipts for AI Agents: dispatch tasks, verify bundles offline.",
-  "version": "0.1.0",
+  "description": "Verify human field-evidence receipts for AI Agents: dispatch tasks encrypted over the V2.0 relay, verify bundles offline.",
+  "version": "0.3.0",
   "websiteUrl": "https://nodereceipt.com",
   "repository": {
     "url": "https://github.com/new3limited/nodereceipt",
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "nodereceipt-mcp",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       }

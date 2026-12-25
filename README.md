@@ -1,6 +1,6 @@
 # NodeReceipt — Field Evidence for AI Agents
 
-[![App Store](https://img.shields.io/badge/App_Store-v1.0.0_live-black?logo=apple)](https://apps.apple.com/app/nodereceipt/id6850137379)
+[![App Store](https://img.shields.io/badge/App_Store-v2.0.0_live-black?logo=apple)](https://apps.apple.com/app/nodereceipt/id6850137379)
 [![Website](https://img.shields.io/badge/nodereceipt.com-live-orange)](https://nodereceipt.com)
 [![llms.txt](https://img.shields.io/badge/llms.txt-agent_readable-blue)](https://nodereceipt.com/llms.txt)
 
@@ -11,12 +11,14 @@ responsible person self-declared, date).
 
 - Website: https://nodereceipt.com · Contact: gaofeng@new3.win
 - Publisher: New 3 Limited (Hong Kong). Bundle ID: `xyz.new3.nodereceipt`
-- Status: v1.0.0 live on the App Store since 2026-12-23:
+- Status: v2.0.0 live on the App Store since 2026-12-25 (encrypted relay
+  dispatch; v1.0.0 first released 2026-12-23):
   https://apps.apple.com/app/nodereceipt/id6850137379
   Availability excludes mainland China and the European Union (Europe:
   United Kingdom and Switzerland only).
-- Free. No account, no backend, no ads, no in-app purchases, no analytics.
-  Everything stays on the device until the user exports a ZIP evidence bundle.
+- Free. No account, no ads, no in-app purchases, no analytics. Tasks and
+  receipts travel end-to-end encrypted through a relay that stores ciphertext
+  only; offline file export remains available as a fallback.
 
 ## For agents
 
@@ -43,20 +45,30 @@ processor. Machine-readable entry points:
 
 ## MCP server
 
-A zero-dependency stdio MCP server wraps the verifier as intent-level tools
-for Agents: `verify_receipt` (item-by-item PASS/FAIL/NOT_PROVIDED with a
-next-step hint), `create_task` (build and validate a dispatch task.json),
-`inspect_boundary` (what verification proves and does not prove).
+A zero-dependency stdio MCP server exposes seven intent-level tools for
+Agents: `verify_receipt` (item-by-item PASS/FAIL/NOT_PROVIDED with a
+next-step hint; offline bundle, or pull+decrypt+verify by `task_id`),
+`create_task` (build and validate a dispatch task.json),
+`inspect_boundary` (what verification proves and does not prove), and the
+V2.0 relay actions `dispatch_task` (encrypted dispatch to a node identity
+card), `confirm_completion` (verified_pass -> completed after a passing
+verify), `request_supplement` and `revoke_task`. After dispatch, subscribe
+to task events immediately if your host/SDK supports it and wait for
+`receipt.submitted` — do not poll `verify_receipt` repeatedly (this MCP
+server itself exposes no subscription tool). Relay tools need
+`NR_RELAY_URL` in the server environment (plus `NR_AGENT_MASTER` or
+`NR_AGENT_IDENTITY_FILE` for a persistent Agent identity; without one the
+identity is ephemeral and the tool result says so). With a persistent
+identity, task records persist across server restarts in
+`NR_TASK_STORE_PATH` (default `~/.nodereceipt/tasks.json`, 0600, public
+cards only — never private keys), so verify/confirm survive restarts.
 Protocol: MCP 2026-07-28 (stateless) with legacy initialize compatibility.
 
-npm package `nodereceipt-mcp` is prepared but **not yet published**; once
-published it runs with:
-
 ```bash
-npx -y nodereceipt-mcp
+npx -y nodereceipt-mcp   # published version
 ```
 
-Until then, run it from a clone: `node mcp/server.mjs`.
+This tree is version 0.3.0; run it from a clone: `node mcp/server.mjs`.
 
 ## Repository contents
 
@@ -65,7 +77,8 @@ Until then, run it from a clone: `node mcp/server.mjs`.
   manifest binding, GPS/LiDAR rules, verification rules
 - `tools/verify.mjs` — zero-dependency Node reference verifier
 - `mcp/server.mjs` — zero-dependency stdio MCP server (see above)
-- `package.json`, `server.json` — npm / MCP Registry packaging (not yet published)
+- `sdk/` — vendored V2.0 Agent SDK used by the relay tools (see `sdk/VENDORED.md`)
+- `package.json`, `server.json` — npm / MCP Registry packaging (0.3.0)
 - `samples/sample-task.json` — sample dispatch task
 - Sample bundles (synthetic evidence, software test key clearly labelled;
   real exports use a Secure Enclave key), hosted on the website:

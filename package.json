@@ -1,6 +1,6 @@
 {
   "name": "nodereceipt-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Verify human field-evidence receipts for AI Agents: dispatch tasks encrypted over the V2.0 relay, verify bundles offline, confirm completion.",
   "type": "module",
   "bin": {
@@ -32,7 +32,7 @@
     "url": "git+https://github.com/new3limited/nodereceipt.git"
   },
   "author": "New 3 Limited",
-  "mcpName": "io.github.new3limited/nodereceipt",
+  "mcpName": "io.github.gaofeng-new3/nodereceipt",
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

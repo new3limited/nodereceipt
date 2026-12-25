@@ -66,7 +66,7 @@ after(async () => {
 test('initialize + tools/list exposes all seven tools', async () => {
   const init = await rpc('initialize', { protocolVersion: '2025-11-25' });
   assert.equal(init.result.serverInfo.name, 'nodereceipt');
-  assert.equal(init.result.serverInfo.version, '0.3.0');
+  assert.equal(init.result.serverInfo.version, '0.3.2');
   const list = await rpc('tools/list', {});
   const names = list.result.tools.map((t) => t.name).sort();
   assert.deepEqual(names, ['confirm_completion', 'create_task', 'dispatch_task',

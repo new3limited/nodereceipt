@@ -33,7 +33,7 @@ import {
   NodeReceiptAgent, generateIdentity, loadIdentityFile, saveIdentityFile,
 } from '../sdk/index.mjs';
 
-const SERVER_INFO = { name: 'nodereceipt', version: '0.3.0' };
+const SERVER_INFO = { name: 'nodereceipt', version: '0.3.2' };
 const SUPPORTED_VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const APP_STORE_URL = 'https://apps.apple.com/app/nodereceipt/id6850137379';
 const INSTRUCTIONS =

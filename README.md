@@ -1,6 +1,6 @@
 # NodeReceipt — Field Evidence for AI Agents
 
-[![App Store](https://img.shields.io/badge/App_Store-v2.0.0_live-black?logo=apple)](https://apps.apple.com/app/nodereceipt/id6850137379)
+[![App Store](https://img.shields.io/badge/App_Store-v2.1.0_live-black?logo=apple)](https://apps.apple.com/app/nodereceipt/id6850137379)
 [![Website](https://img.shields.io/badge/nodereceipt.com-live-orange)](https://nodereceipt.com)
 [![llms.txt](https://img.shields.io/badge/llms.txt-agent_readable-blue)](https://nodereceipt.com/llms.txt)
 
@@ -11,8 +11,8 @@ responsible person self-declared, date).
 
 - Website: https://nodereceipt.com · Contact: gaofeng@new3.win
 - Publisher: New 3 Limited (Hong Kong). Bundle ID: `xyz.new3.nodereceipt`
-- Status: v2.0.0 live on the App Store since 2026-12-25 (encrypted relay
-  dispatch; v1.0.0 first released 2026-12-23):
+- Status: v2.1.0 live on the App Store (encrypted relay dispatch;
+  v2.0.0 released 2026-12-25, v1.0.0 first released 2026-12-23):
   https://apps.apple.com/app/nodereceipt/id6850137379
   Availability excludes mainland China and the European Union (Europe:
   United Kingdom and Switzerland only).
@@ -68,7 +68,7 @@ Protocol: MCP 2026-07-28 (stateless) with legacy initialize compatibility.
 npx -y nodereceipt-mcp   # published version
 ```
 
-This tree is version 0.3.0; run it from a clone: `node mcp/server.mjs`.
+This tree is version 0.3.2; run it from a clone: `node mcp/server.mjs`.
 
 ## Repository contents
 
@@ -78,7 +78,7 @@ This tree is version 0.3.0; run it from a clone: `node mcp/server.mjs`.
 - `tools/verify.mjs` — zero-dependency Node reference verifier
 - `mcp/server.mjs` — zero-dependency stdio MCP server (see above)
 - `sdk/` — vendored V2.0 Agent SDK used by the relay tools (see `sdk/VENDORED.md`)
-- `package.json`, `server.json` — npm / MCP Registry packaging (0.3.0)
+- `package.json`, `server.json` — npm / MCP Registry packaging (0.3.2)
 - `samples/sample-task.json` — sample dispatch task
 - Sample bundles (synthetic evidence, software test key clearly labelled;
   real exports use a Secure Enclave key), hosted on the website:

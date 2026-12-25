@@ -1,6 +1,6 @@
 {
   "name": "nodereceipt-mcp",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Verify human field-evidence receipts for AI Agents: dispatch tasks encrypted over the V2.0 relay, verify bundles offline, confirm completion.",
   "type": "module",
   "bin": {

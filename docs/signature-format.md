@@ -1,5 +1,9 @@
 # NodeReceipt Signature & Bundle Format (v1)
 
+> Format version v1 (receipt schema 1.0.0) is the evidence-bundle format; it
+> is independent of the app version (current app: 2.1.0). App 2.1 dispatch
+> still seals format-v1 receipts.
+
 Public specification for agents and developers verifying NodeReceipt evidence
 bundles offline. Contact: gaofeng@new3.win · https://nodereceipt.com
 

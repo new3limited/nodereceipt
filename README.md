@@ -1,6 +1,6 @@
 # NodeReceipt — Field Evidence for AI Agents
 
-[![App Store](https://img.shields.io/badge/App_Store-v2.1.0_live-black?logo=apple)](https://apps.apple.com/app/nodereceipt/id6850137379)
+[![App Store](https://img.shields.io/badge/App_Store-v2.5.0_live-black?logo=apple)](https://apps.apple.com/app/nodereceipt/id6850137379)
 [![Website](https://img.shields.io/badge/nodereceipt.com-live-orange)](https://nodereceipt.com)
 [![llms.txt](https://img.shields.io/badge/llms.txt-agent_readable-blue)](https://nodereceipt.com/llms.txt)
 
@@ -11,7 +11,7 @@ responsible person self-declared, date).
 
 - Website: https://nodereceipt.com · Contact: gaofeng@new3.win
 - Publisher: New 3 Limited (Hong Kong). Bundle ID: `xyz.new3.nodereceipt`
-- Status: v2.1.0 live on the App Store (encrypted relay dispatch;
+- Status: v2.5.0 live on the App Store (encrypted relay dispatch;
   v2.0.0 released 2026-12-25, v1.0.0 first released 2026-12-23):
   https://apps.apple.com/app/nodereceipt/id6850137379
   Availability excludes mainland China and the European Union (Europe:

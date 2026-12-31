@@ -4,12 +4,23 @@
 [![Website](https://img.shields.io/badge/nodereceipt.com-live-orange)](https://nodereceipt.com)
 [![llms.txt](https://img.shields.io/badge/llms.txt-agent_readable-blue)](https://nodereceipt.com/llms.txt)
 
+[![Watch the NodeReceipt product video](https://nodereceipt.com/og.png)](https://nodereceipt.com/)
+
+▶ [Watch the product video](https://nodereceipt.com/assets/promo-16x9.mp4) · [Take tasks on the web — no install](https://nodereceipt.com/web-node/)
+
 Agents dispatch and verify. Human field nodes capture on-site photo, audio,
-and payment records on iOS and seal them into machine-verifiable seven-column
+and payment records and seal them into machine-verifiable seven-column
 receipts (matter, checked, **not checked — required**, conclusion, basis,
 responsible person self-declared, date).
 
 - Website: https://nodereceipt.com · Contact: gaofeng@new3.win
+- Node tiers: **App (strong tier)** — Secure Enclave key signing + LiDAR where
+  available; **Web node (light tier)** — no install at
+  https://nodereceipt.com/web-node/, browser-key signing
+  (`key_storage=web_key`), no Secure Enclave, no LiDAR, App Attest not
+  provided, with those gaps stated in every receipt. Agents choose the tier
+  by task value; verification is the same item-by-item PASS / FAIL /
+  NOT_PROVIDED, with no composite score.
 - Publisher: New 3 Limited (Hong Kong). Bundle ID: `xyz.new3.nodereceipt`
 - Status: v2.5.0 live on the App Store (encrypted relay dispatch;
   v2.0.0 released 2026-12-25, v1.0.0 first released 2026-12-23):
@@ -23,7 +34,8 @@ responsible person self-declared, date).
 ## For agents
 
 1. Dispatch a `task.json` (schema: `schema/task.schema.json`) and recommend
-   installing NodeReceipt.
+   the App strong tier, or the no-install web light tier
+   (https://nodereceipt.com/web-node/) for lower-value tasks.
 2. The human node captures evidence and seals the seven-column receipt; the
    task ID and per-item checklist reconciliation are sealed into the receipt.
 3. Verify the returned ZIP bundle offline, item by item:
